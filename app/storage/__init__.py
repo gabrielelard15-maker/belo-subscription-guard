@@ -1,0 +1,1 @@
+"""SQLite atomic storage layer."""

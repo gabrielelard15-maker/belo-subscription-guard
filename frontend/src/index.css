@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #06080f;
+    color: #f8fafc;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      sans-serif;
+  }
+}
+
+/* Native-app feel: hide inner scrollbars cleanly */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle ambient canvas glow */
+.ambient-bg {
+  background:
+    radial-gradient(600px circle at 25% 15%, rgba(6, 182, 212, 0.08), transparent 60%),
+    radial-gradient(500px circle at 80% 80%, rgba(99, 102, 241, 0.07), transparent 60%),
+    #06080f;
+}
