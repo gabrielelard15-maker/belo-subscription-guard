@@ -445,6 +445,7 @@ export function App() {
           {/* Detail Sheet (live-synced via selectedEventId) */}
           <DecisionDetailSheet
             decision={selectedDecision}
+            auditEntries={dashboard?.audit_log ?? []}
             acting={selectedDecision ? actingEventId === selectedDecision.event_id : false}
             onClose={() => setSelectedEventId(null)}
             onAction={(id, act) => void handleHumanAction(id, act)}

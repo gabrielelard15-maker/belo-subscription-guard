@@ -54,8 +54,10 @@ class Settings:
     web_http_timeout_seconds: float = 5.0
     max_web_snippet_chars: int = 2500
 
-    # LLM Analyst (never makes decisions; only classifies/summarizes/explains)
-    llm_provider: str = "auto"  # "auto" | "openai" | "anthropic" | "ollama" | "offline"
+    # LLM Investigator Agent (READ-ONLY tools only; NEVER executes financial writes)
+    llm_provider: str = "auto"  # "auto" | "gemini" | "openai" | "anthropic" | "ollama" | "offline"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.5-flash-lite"
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
     openai_base_url: str = "https://api.openai.com/v1"
@@ -64,6 +66,7 @@ class Settings:
     ollama_base_url: str | None = None
     ollama_model: str = "llama3.2"
     llm_timeout_seconds: float = 12.0
+    agent_max_tool_steps: int = 4
 
 
 def load_settings() -> Settings:
@@ -93,6 +96,8 @@ def load_settings() -> Settings:
         web_http_timeout_seconds=float(os.getenv("WEB_HTTP_TIMEOUT_SECONDS", "5.0")),
         max_web_snippet_chars=int(os.getenv("MAX_WEB_SNIPPET_CHARS", "2500")),
         llm_provider=os.getenv("LLM_PROVIDER", "auto").strip().lower(),
+        gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite"),
         openai_api_key=os.getenv("OPENAI_API_KEY") or None,
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         openai_base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
@@ -101,6 +106,7 @@ def load_settings() -> Settings:
         ollama_base_url=os.getenv("OLLAMA_BASE_URL") or None,
         ollama_model=os.getenv("OLLAMA_MODEL", "llama3.2"),
         llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "12.0")),
+        agent_max_tool_steps=int(os.getenv("AGENT_MAX_TOOL_STEPS", "4")),
     )
 
 

@@ -1,11 +1,26 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { BookLock, Globe, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, X } from "lucide-react";
+import { BookLock, Cpu, Globe, ShieldAlert, ShieldCheck, ShieldOff, Sparkles, X } from "lucide-react";
 import { formatMerchantTitle, formatTimeShort, STATE_STYLES } from "../lib/format";
-import type { GuardDecisionPayload, HumanAction } from "../types/api";
+import type { AuditEntry, GuardDecisionPayload, HumanAction } from "../types/api";
 import { BrandAvatar } from "./BrandAvatar";
+
+interface ToolTraceStep {
+  step: number;
+  tool: string;
+  summary: string;
+}
+
+interface InvestigationTrace {
+  agent_invoked: boolean;
+  provider_used: string;
+  steps_used: number;
+  read_only_enforced: boolean;
+  tools_called: ToolTraceStep[];
+}
 
 interface DecisionDetailSheetProps {
   decision: GuardDecisionPayload | null;
+  auditEntries: AuditEntry[];
   acting: boolean;
   onClose: () => void;
   onAction: (eventId: string, action: HumanAction) => void;
@@ -63,11 +78,18 @@ function describeVerificationSource(decision: GuardDecisionPayload): SourcePrese
 
 export function DecisionDetailSheet({
   decision,
+  auditEntries,
   acting,
   onClose,
   onAction,
 }: DecisionDetailSheetProps) {
   const sourceInfo = decision ? describeVerificationSource(decision) : null;
+  const auditMatch = decision
+    ? auditEntries.find(
+        (a) => a.event_id === decision.event_id && a.action === "DETERMINISTIC_DECISION_FINALIZED",
+      )
+    : undefined;
+  const trace = (auditMatch?.details?.investigation_trace as InvestigationTrace | undefined) ?? null;
 
   return (
     <AnimatePresence>
@@ -141,15 +163,46 @@ export function DecisionDetailSheet({
               </div>
             </div>
 
-            {/* Agentic Layer Explanation (llm_analyst) */}
+            {/* Agentic Layer Explanation (llm_analyst) + Read-Only Tool-Calling Trace */}
             <div className="mt-4 rounded-2xl bg-[#090D16] p-3.5 ring-1 ring-slate-800">
-              <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#67E8F9]">
-                <Sparkles className="h-3.5 w-3.5" />
-                Explicación (capa agéntica · llm_analyst)
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#67E8F9]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Explicación (capa agéntica · llm_analyst)
+                </div>
+                {trace && (
+                  <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] text-slate-300">
+                    {trace.agent_invoked
+                      ? `Capa 2 · ${trace.steps_used} tools (solo lectura)`
+                      : "Capa 1 · 0 tokens LLM"}
+                  </span>
+                )}
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#F8FAFC]">
                 {decision.human_explanation}
               </p>
+
+              {trace && trace.agent_invoked && trace.tools_called.length > 0 && (
+                <div className="mt-3 space-y-1.5 border-t border-slate-800 pt-2.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <Cpu className="h-3 w-3 text-[#06B6D4]" />
+                    Herramientas de solo lectura consultadas ({trace.provider_used})
+                  </div>
+                  {trace.tools_called.map((item) => (
+                    <div
+                      key={`${item.step}-${item.tool}`}
+                      className="rounded-lg bg-slate-900/90 px-2.5 py-1.5 font-mono text-[10px] text-slate-200"
+                    >
+                      <span className="font-semibold text-[#67E8F9]">
+                        {item.step}. {item.tool}
+                      </span>
+                      <div className="mt-0.5 font-sans text-[11px] text-slate-300">
+                        {item.summary}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Merchant Verification Source (private book vs bounded web_verifier vs offline fallback) */}

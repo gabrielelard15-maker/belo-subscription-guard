@@ -89,6 +89,8 @@ class GuardPipeline:
         )
         self.llm_analyst = LLMAnalystService(
             provider=settings.llm_provider,
+            gemini_api_key=settings.gemini_api_key,
+            gemini_model=settings.gemini_model,
             openai_api_key=settings.openai_api_key,
             openai_model=settings.openai_model,
             openai_base_url=settings.openai_base_url,
@@ -97,6 +99,7 @@ class GuardPipeline:
             ollama_base_url=settings.ollama_base_url,
             ollama_model=settings.ollama_model,
             timeout_seconds=settings.llm_timeout_seconds,
+            max_tool_steps=settings.agent_max_tool_steps,
         )
 
     async def process_charge_event(
@@ -195,15 +198,99 @@ class GuardPipeline:
                 now=created_at,
             )
 
-        # 6. LLM Analyst: contextual classification, pricing summary & natural-language explanation ONLY
-        llm_output = await self.llm_analyst.analyze_and_explain(
-            event=event,
-            merchant_key=merchant_key,
-            merchant_entry=merchant_entry,
-            rules_result=rules_result,
-            web_artifact=web_artifact,
-            normalized_usd_amount=price_norm.normalized_usd_amount,
-        )
+        # 6. Layer 2 Read-Only Investigator Agent (ONLY invoked on ambiguous PENDING_REVIEW; 0 tokens on Layer 1)
+        if final_state == ChargeState.PENDING_REVIEW:
+            async def _read_only_tool_executor(tool_name: str, args: dict[str, object]) -> dict[str, object]:
+                if tool_name == "buscar_en_diccionario":
+                    mk = str(args.get("merchant_key") or merchant_key).strip().lower()
+                    found_entry = self.merchant_book.get_for_user(event.user_id, mk)
+                    if found_entry is None:
+                        return {"found": False, "user_id": event.user_id, "merchant_key": mk}
+                    return {
+                        "found": True,
+                        "merchant_key": found_entry.merchant_key,
+                        "display_name": found_entry.display_name,
+                        "expected_currency": found_entry.expected_currency,
+                        "expected_country": found_entry.expected_country,
+                        "typical_amount": f"{found_entry.typical_amount:.2f}",
+                        "tolerance_pct": f"{found_entry.tolerance_pct:.1f}",
+                        "auto_approve_max_amount": f"{found_entry.auto_approve_max_amount:.2f}",
+                        "expected_interval_days": found_entry.expected_interval_days,
+                    }
+
+                if tool_name == "consultar_precio_belo_fx":
+                    amt_str = str(args.get("amount") or event.amount)
+                    from_cur = str(args.get("from_currency") or event.currency)
+                    to_cur = str(args.get("to_currency") or "USD")
+                    converted, src = await self.belo_adapter.convert_currency(
+                        Decimal(amt_str), from_cur, to_cur
+                    )
+                    return {
+                        "original_amount": amt_str,
+                        "from_currency": from_cur,
+                        "to_currency": to_cur,
+                        "converted_amount": f"{converted:.2f}",
+                        "source": src,
+                    }
+
+                if tool_name == "verificar_web_oficial":
+                    mk = str(args.get("merchant_key") or merchant_key).strip().lower()
+                    if mk == merchant_key:
+                        art = web_artifact
+                    else:
+                        art = await self.web_verifier.verify_merchant(
+                            merchant_key=mk,
+                            merchant_entry=self.merchant_book.get_for_user(event.user_id, mk),
+                            force_web_refresh=True,
+                            now=created_at,
+                        )
+                    return {
+                        "source": art.source,
+                        "domain_verified": art.domain_verified,
+                        "validated_domain": art.validated_domain,
+                        "pricing_hint": art.raw_pricing_hint,
+                        "sanitized_web_data": art.sanitized_wrapped_text,
+                    }
+
+                if tool_name == "leer_ultimos_movimientos":
+                    lim = min(10, max(1, int(args.get("limit") or 5)))
+                    recent = self.db.list_decisions_by_user(event.user_id)[:lim]
+                    return {
+                        "count": len(recent),
+                        "recent_charges": [
+                            {
+                                "event_id": r.event_id,
+                                "merchant_key": r.merchant_key,
+                                "amount": f"{r.amount:.2f}",
+                                "currency": r.currency,
+                                "state": r.state.value,
+                                "created_at": r.created_at.isoformat(),
+                            }
+                            for r in recent
+                        ],
+                    }
+
+                return {"error": f"Unknown read-only tool: {tool_name}"}
+
+            investigation = await self.llm_analyst.investigate_pending_charge(
+                event=event,
+                merchant_key=merchant_key,
+                merchant_entry=merchant_entry,
+                rules_result=rules_result,
+                web_artifact=web_artifact,
+                normalized_usd_amount=price_norm.normalized_usd_amount,
+                tool_executor=_read_only_tool_executor,
+            )
+        else:
+            investigation = self.llm_analyst.explain_layer1_deterministic(
+                event=event,
+                merchant_key=merchant_key,
+                merchant_entry=merchant_entry,
+                rules_result=rules_result,
+                web_artifact=web_artifact,
+                normalized_usd_amount=price_norm.normalized_usd_amount,
+            )
+        llm_output = investigation.output
 
         # 7. Deterministic execution side effects (card freeze, authorization, TTL window)
         card_status_after = card.status
@@ -307,6 +394,7 @@ class GuardPipeline:
                 "twin_atomic_units": str(price_norm.twin_atomic_units),
                 "llm_classification": llm_output.contextual_classification,
                 "web_security_notes": web_artifact.security_notes,
+                "investigation_trace": investigation.to_audit_dict(),
             },
             created_at=created_at,
         )

@@ -719,3 +719,56 @@ def test_belo_mcp_status_endpoint_and_deterministic_client(client: TestClient) -
     assert fallback_res.provider == "simulator_fallback"
 
 
+# ---------------------------------------------------------------------------
+# 10. 3-Layer Read-Only Investigator Agent Boundary & Tool-Calling Trace
+# ---------------------------------------------------------------------------
+
+
+def test_three_layer_read_only_investigator_boundary(client: TestClient) -> None:
+    """Verify Layer 1 uses 0 LLM tokens, Layer 2 runs read-only tools on PENDING_REVIEW, and zero write tools exist."""
+    from app.services.llm_analyst import ALLOWED_READ_ONLY_TOOL_NAMES
+
+    # Guarantee zero write tools are exposed to the Investigator Agent
+    for forbidden in ("freeze_card", "unfreeze_card", "approve_charge", "update_rule", "reject_charge"):
+        assert forbidden not in ALLOWED_READ_ONLY_TOOL_NAMES
+    assert ALLOWED_READ_ONLY_TOOL_NAMES == {
+        "buscar_en_diccionario",
+        "consultar_precio_belo_fx",
+        "verificar_web_oficial",
+        "leer_ultimos_movimientos",
+    }
+
+    # Layer 1: Normal recurring Spotify -> AUTO_APPROVED with 0 LLM tokens
+    r1 = client.post("/api/v1/demo/run-scenario/1_normal_recurring")
+    assert r1.status_code == 200
+    ev1 = r1.json()["primary_decision"]["event_id"]
+
+    # Layer 2: Ambiguous Netflix +39% -> PENDING_REVIEW triggers Read-Only Investigator Agent
+    r2 = client.post("/api/v1/demo/run-scenario/2_price_hike_verified")
+    assert r2.status_code == 200
+    ev2 = r2.json()["primary_decision"]["event_id"]
+
+    audit = client.get("/api/v1/users/usr_demo_01/dashboard").json()["audit_log"]
+    trace1 = next(
+        a["details"]["investigation_trace"]
+        for a in audit
+        if a["event_id"] == ev1 and a["action"] == "DETERMINISTIC_DECISION_FINALIZED"
+    )
+    assert trace1["agent_invoked"] is False
+    assert trace1["steps_used"] == 0
+    assert trace1["provider_used"] == "layer1_deterministic_zero_tokens"
+
+    trace2 = next(
+        a["details"]["investigation_trace"]
+        for a in audit
+        if a["event_id"] == ev2 and a["action"] == "DETERMINISTIC_DECISION_FINALIZED"
+    )
+    assert trace2["agent_invoked"] is True
+    assert trace2["read_only_enforced"] is True
+    called_names = {t["tool"] for t in trace2["tools_called"]}
+    assert "buscar_en_diccionario" in called_names
+    assert "consultar_precio_belo_fx" in called_names
+    assert "verificar_web_oficial" in called_names
+
+
+
