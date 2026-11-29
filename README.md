@@ -1,6 +1,14 @@
 # Guardia de Suscripciones y Cobros Raros en Tarjeta — Belo (Hackathon 30x)
 
-Backend completo en **Python (FastAPI + Pydantic v2 + SQLite atómico)** diseñado para el reto de **Banca Agéntica de Belo**. Combina un núcleo financiero **100% determinista** con verificación web oficial segura y una capa de explicabilidad LLM estrictamente acotada.
+> **Demo en vivo 24/7 (Render):** https://belo-subscription-guard.onrender.com  
+> **Swagger UI / API Docs:** https://belo-subscription-guard.onrender.com/docs  
+> **Video Pitch (ES):** [demo_belo_guard_pitch.mp4](https://github.com/gabrielelard15-maker/belo-subscription-guard/blob/main/demo_belo_guard_pitch.mp4)
+
+Aplicación full-stack (**FastAPI + Pydantic v2 + SQLite WAL + React/Vite/TypeScript**) diseñada para el reto **Banca Agéntica de Belo**. Implementa una **arquitectura de 3 capas**:
+
+1. **Capa 1 — Filtro Determinista (`0` tokens LLM, `< 10 ms`):** `AUTO_APPROVED`, `BLOCKED_CARD_FROZEN` y `FROZEN_CARD` crítico se resuelven en código puro sin invocar al LLM.
+2. **Capa 2 — Agente LLM Investigador de SOLO LECTURA (`PENDING_REVIEW`):** ante cobros ambiguos, el LLM (`gemini-3.5-flash-lite`, OpenAI, Anthropic u Ollama, con fallback determinista) ejecuta un bucle acotado de *tool-calling* (máx. 4 pasos) sobre 4 herramientas de solo lectura (`buscar_en_diccionario`, `consultar_precio_belo_fx`, `verificar_web_oficial`, `leer_ultimos_movimientos`).
+3. **Capa 3 — Frontera Determinista de Ejecución y Control Humano:** el agente jamás tiene herramientas de escritura; toda aprobación, actualización de regla, expiración `EXPIRED` o congelamiento/reactivación (`b2b.belo.app/mcp`) ocurre exclusivamente por `StateMachine` y confirmación explícita del usuario.
 
 ---
 
