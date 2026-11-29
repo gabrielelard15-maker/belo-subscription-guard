@@ -57,7 +57,7 @@ class Settings:
     # LLM Investigator Agent (READ-ONLY tools only; NEVER executes financial writes)
     llm_provider: str = "auto"  # "auto" | "gemini" | "openai" | "anthropic" | "ollama" | "offline"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash-lite"
+    gemini_model: str = "gemini-3.5-flash-lite"
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
     openai_base_url: str = "https://api.openai.com/v1"
@@ -97,7 +97,7 @@ def load_settings() -> Settings:
         max_web_snippet_chars=int(os.getenv("MAX_WEB_SNIPPET_CHARS", "2500")),
         llm_provider=os.getenv("LLM_PROVIDER", "auto").strip().lower(),
         gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         openai_api_key=os.getenv("OPENAI_API_KEY") or None,
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         openai_base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
