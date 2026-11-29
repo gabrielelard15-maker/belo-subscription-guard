@@ -1,8 +1,7 @@
 # Guardia de Suscripciones y Cobros Raros en Tarjeta — Belo (Hackathon 30x)
 
 > **Demo en vivo 24/7 (Render):** https://belo-subscription-guard.onrender.com  
-> **Swagger UI / API Docs:** https://belo-subscription-guard.onrender.com/docs  
-> **Video Pitch (ES):** [demo_belo_guard_pitch.mp4](https://github.com/gabrielelard15-maker/belo-subscription-guard/blob/main/demo_belo_guard_pitch.mp4)
+> **Swagger UI / API Docs:** https://belo-subscription-guard.onrender.com/docs
 
 Aplicación full-stack (**FastAPI + Pydantic v2 + SQLite WAL + React/Vite/TypeScript**) diseñada para el reto **Banca Agéntica de Belo**. Implementa una **arquitectura de 3 capas**:
 
